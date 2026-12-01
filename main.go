@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 )
 
 type Carrier struct {
@@ -20,7 +21,28 @@ type Quote struct {
 	TotalPrice  float64
 }
 
-func main() {}
+func main() {
+	pkgs := []Package{
+		{WeightKg: 5},
+		{WeightKg: 8},
+		{WeightKg: 4},
+		{WeightKg: 2},
+		{WeightKg: 10},
+		{WeightKg: 1},
+	}
+
+	conatiners, error := FirstFit(pkgs, 10)
+
+	if error != nil {
+		fmt.Println("Error:", error)
+		return
+	}
+
+	fmt.Println("Containers:")
+	for i, c := range conatiners {
+		fmt.Printf("Container %d: %v\n", i+1, c)
+	}
+}
 
 func CompareCarrier(pkg Package, carriers []Carrier) []Quote {
 	quotes := []Quote{}

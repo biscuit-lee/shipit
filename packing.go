@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"sort"
 )
 
 type Container struct {
@@ -58,5 +59,50 @@ func NextFit(packages []Package, maxWeightKg float64) ([]Container, error) {
 	}
 
 	return containers, nil
+}
+
+func FirstFit(packages []Package, maxWeightKg float64) ([]Container, error) {
+
+	containers := []Container{}
+
+	if maxWeightKg <= 0 {
+		return nil, errors.New("container capacity must be positive")
+	}
+
+	for _, pkg := range packages {
+		if pkg.WeightKg <= 0 || pkg.WeightKg > maxWeightKg {
+			return nil, errors.New("Invalid Package Size")
+		}
+		placed := false
+		for indx, ctnr := range containers {
+			if ctnr.CanFit(pkg) {
+				err := containers[indx].AddPackage(pkg)
+				if err != nil {
+					return nil, err
+				}
+				placed = true
+				break
+			}
+		}
+		if !placed {
+			newContainer := Container{MaxWeightKg: maxWeightKg}
+			err := newContainer.AddPackage(pkg)
+			if err != nil {
+				return nil, err
+			}
+			containers = append(containers, newContainer)
+
+		}
+	}
+	return containers, nil
+}
+
+func FirstFitDecreasing(packages []Package, maxWeightKg float64) ([]Container, error) {
+
+	sort.Slice(packages, func(i, j int) bool {
+		return packages[i].WeightKg > packages[j].WeightKg
+	})
+
+	return FirstFit(packages, maxWeightKg)
 }
 
