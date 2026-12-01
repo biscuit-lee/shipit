@@ -31,3 +31,32 @@ func (c *Container) AddPackage(pkg Package) error {
 	}
 }
 
+func NextFit(packages []Package, maxWeightKg float64) ([]Container, error) {
+
+	if maxWeightKg <= 0 {
+		return nil, errors.New("Max weight must be greater than 0")
+	}
+
+	currentContainer := Container{MaxWeightKg: maxWeightKg}
+	containers := []Container{}
+	for _, pkg := range packages {
+
+		if pkg.WeightKg > maxWeightKg || pkg.WeightKg <= 0 {
+			return nil, errors.New("Package weight is invalid")
+		}
+
+		if !currentContainer.CanFit(pkg) {
+			containers = append(containers, currentContainer)
+			currentContainer = Container{MaxWeightKg: maxWeightKg}
+		}
+
+		currentContainer.AddPackage(pkg)
+	}
+
+	if len(currentContainer.Packages) > 0 {
+		containers = append(containers, currentContainer)
+	}
+
+	return containers, nil
+}
+
