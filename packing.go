@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"sort"
 )
 
@@ -30,6 +31,19 @@ func (c *Container) AddPackage(pkg Package) error {
 	} else {
 		return errors.New("Package is too big for container")
 	}
+}
+
+func (c *Container) RemoveLastPackage() error {
+
+	if len(c.Packages) <= 0 {
+		return errors.New("Cannot Remove From Empty Container")
+	}
+
+	lastEle := c.Packages[len(c.Packages)-1]
+	c.Packages = c.Packages[:len(c.Packages)-1]
+
+	c.CurrentWeightKg -= lastEle.WeightKg
+	return nil
 }
 
 func NextFit(packages []Package, maxWeightKg float64) ([]Container, error) {
@@ -106,3 +120,21 @@ func FirstFitDecreasing(packages []Package, maxWeightKg float64) ([]Container, e
 	return FirstFit(packages, maxWeightKg)
 }
 
+func dfs(pkgIndx int, containers []Container, packages []Package) {
+	if pkgIndx == len(packages) {
+		fmt.Print(containers)
+		return
+	}
+
+	pkg := packages[pkgIndx]
+
+	for indx := 0; indx < len(containers); indx++ {
+		if containers[indx].CanFit(pkg) {
+			containers[indx].AddPackage(pkg)
+
+			dfs(pkgIndx+1, containers, packages)
+
+			containers[indx].RemoveLastPackage()
+		}
+	}
+}
