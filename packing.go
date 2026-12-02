@@ -163,8 +163,13 @@ func dfs(pkgIndx int, containers []Container, packages []Package, maxWeight floa
 	}
 
 	pkg := packages[pkgIndx]
+	seen := make(map[float64]bool)
 
 	for indx := 0; indx < len(containers); indx++ {
+		if seen[containers[indx].CurrentWeightKg] == true {
+			continue
+		}
+
 		if containers[indx].CanFit(pkg) {
 			containers[indx].AddPackage(pkg)
 
@@ -172,6 +177,7 @@ func dfs(pkgIndx int, containers []Container, packages []Package, maxWeight floa
 
 			containers[indx].RemoveLastPackage()
 		}
+		seen[containers[indx].CurrentWeightKg] = true
 	}
 
 	newContainer := Container{MaxWeightKg: maxWeight}
