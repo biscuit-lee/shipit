@@ -122,6 +122,12 @@ func FirstFitDecreasing(packages []Package, maxWeightKg float64) ([]Container, e
 
 func OptimalPacking(packages []Package, maxWeightKg float64) ([]Container, error) {
 
+	clonePackages := make([]Package, len(packages))
+	copy(clonePackages, packages)
+	sort.Slice(clonePackages, func(i, j int) bool {
+		return clonePackages[i].WeightKg > clonePackages[j].WeightKg
+	})
+
 	if maxWeightKg <= 0 {
 		return nil, errors.New("container capacity must be positive")
 	}
@@ -135,7 +141,7 @@ func OptimalPacking(packages []Package, maxWeightKg float64) ([]Container, error
 	var best []Container
 
 	containers := []Container{}
-	dfs(0, containers, packages, maxWeightKg, &best)
+	dfs(0, containers, clonePackages, maxWeightKg, &best)
 
 	return best, nil
 }
