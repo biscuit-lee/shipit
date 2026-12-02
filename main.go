@@ -23,25 +23,25 @@ type Quote struct {
 
 func main() {
 	pkgs := []Package{
+		{WeightKg: 6},
 		{WeightKg: 5},
-		{WeightKg: 8},
-		{WeightKg: 4},
+		{WeightKg: 3},
 		{WeightKg: 2},
-		{WeightKg: 10},
-		{WeightKg: 1},
+		{WeightKg: 2},
+		{WeightKg: 2},
 	}
 
-	conatiners, error := FirstFit(pkgs, 10)
-
-	if error != nil {
-		fmt.Println("Error:", error)
+	containers, err := OptimalPacking(pkgs, 10)
+	if err != nil {
+		fmt.Println("Error:", err)
 		return
 	}
 
-	fmt.Println("Containers:")
-	for i, c := range conatiners {
-		fmt.Printf("Container %d: %v\n", i+1, c)
+	fmt.Println("Optimal Containers:")
+	for i, c := range containers {
+		fmt.Printf("Container %d: %+v\n", i+1, c)
 	}
+
 }
 
 func CompareCarrier(pkg Package, carriers []Carrier) []Quote {

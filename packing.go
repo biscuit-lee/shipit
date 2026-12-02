@@ -120,9 +120,45 @@ func FirstFitDecreasing(packages []Package, maxWeightKg float64) ([]Container, e
 	return FirstFit(packages, maxWeightKg)
 }
 
-func dfs(pkgIndx int, containers []Container, packages []Package) {
+func OptimalPacking(packages []Package, maxWeightKg float64) ([]Container, error) {
+
+	if maxWeightKg <= 0 {
+		return nil, errors.New("container capacity must be positive")
+	}
+
+	for _, pkg := range packages {
+		if pkg.WeightKg <= 0 || pkg.WeightKg > maxWeightKg {
+			return nil, errors.New("Invalid Package Size")
+		}
+	}
+
+	var best []Container
+
+	containers := []Container{}
+	dfs(0, containers, packages, maxWeightKg, &best)
+
+	return best, nil
+}
+
+func dfs(pkgIndx int, containers []Container, packages []Package, maxWeight float64, best *[]Container) {
+	if len(containers) >= len(*best) && *best != nil {
+		return
+	}
+
+	// Base case
 	if pkgIndx == len(packages) {
-		fmt.Print(containers)
+
+		if len(*best) > len(containers) || len(*best) == 0 {
+			*best = CopyContainers(containers)
+		}
+
+		fmt.Println("Valid arrangement:")
+
+		for i, c := range containers {
+			fmt.Printf("Container %d: %+v\n", i+1, c)
+		}
+
+		fmt.Println()
 		return
 	}
 
@@ -132,9 +168,30 @@ func dfs(pkgIndx int, containers []Container, packages []Package) {
 		if containers[indx].CanFit(pkg) {
 			containers[indx].AddPackage(pkg)
 
-			dfs(pkgIndx+1, containers, packages)
+			dfs(pkgIndx+1, containers, packages, maxWeight, best)
 
 			containers[indx].RemoveLastPackage()
 		}
 	}
+
+	newContainer := Container{MaxWeightKg: maxWeight}
+	newContainer.AddPackage(pkg)
+	containers = append(containers, newContainer)
+	dfs(pkgIndx+1, containers, packages, maxWeight, best)
+	containers = containers[:len(containers)-1]
+}
+
+func CopyContainers(containers []Container) []Container {
+
+	clone := make([]Container, len(containers))
+
+	copy(clone, containers)
+
+	for i := range containers {
+		clone[i].Packages = make([]Package, len(containers[i].Packages))
+
+		copy(clone[i].Packages, containers[i].Packages)
+	}
+
+	return clone
 }
