@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"sort"
 )
 
@@ -180,13 +179,6 @@ func dfs(pkgIndx int, containers []Container, packages []Package, maxWeight floa
 			*best = CopyContainers(containers)
 		}
 
-		fmt.Println("Valid arrangement:")
-
-		for i, c := range containers {
-			fmt.Printf("Container %d: %+v\n", i+1, c)
-		}
-
-		fmt.Println()
 		return
 	}
 
