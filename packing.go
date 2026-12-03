@@ -12,6 +12,13 @@ type Container struct {
 	CurrentWeightKg float64
 }
 
+type PackingOptions struct {
+	SymmetryPruning  bool
+	SortDescending   bool
+	BranchAndBound   bool
+	GreedyUpperBound bool
+}
+
 func (c Container) RemainingCapacity() float64 {
 	return c.MaxWeightKg - c.CurrentWeightKg
 }
@@ -120,13 +127,17 @@ func FirstFitDecreasing(packages []Package, maxWeightKg float64) ([]Container, e
 	return FirstFit(packages, maxWeightKg)
 }
 
-func OptimalPacking(packages []Package, maxWeightKg float64) ([]Container, error) {
+func OptimalPacking(packages []Package, maxWeightKg float64, options PackingOptions) ([]Container, error) {
 
+	// Sort package in descending order before processing
 	clonePackages := make([]Package, len(packages))
 	copy(clonePackages, packages)
-	sort.Slice(clonePackages, func(i, j int) bool {
-		return clonePackages[i].WeightKg > clonePackages[j].WeightKg
-	})
+
+	if options.SortDescending {
+		sort.Slice(clonePackages, func(i, j int) bool {
+			return clonePackages[i].WeightKg > clonePackages[j].WeightKg
+		})
+	}
 
 	if maxWeightKg <= 0 {
 		return nil, errors.New("container capacity must be positive")
@@ -138,19 +149,30 @@ func OptimalPacking(packages []Package, maxWeightKg float64) ([]Container, error
 		}
 	}
 
+	// Use greedy algorithm to find local optimal first before the backtracking
 	var best []Container
+	if options.GreedyUpperBound {
+		var err error
+		best, err = FirstFit(clonePackages, maxWeightKg)
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	containers := []Container{}
-	dfs(0, containers, clonePackages, maxWeightKg, &best)
+	dfs(0, containers, clonePackages, maxWeightKg, &best, options)
 
 	return best, nil
 }
 
-func dfs(pkgIndx int, containers []Container, packages []Package, maxWeight float64, best *[]Container) {
-	if len(containers) >= len(*best) && *best != nil {
-		return
-	}
+func dfs(pkgIndx int, containers []Container, packages []Package, maxWeight float64, best *[]Container, options PackingOptions) {
 
+	// Branch and bound pruning
+	if options.BranchAndBound {
+		if len(containers) >= len(*best) && *best != nil {
+			return
+		}
+	}
 	// Base case
 	if pkgIndx == len(packages) {
 
@@ -172,24 +194,27 @@ func dfs(pkgIndx int, containers []Container, packages []Package, maxWeight floa
 	seen := make(map[float64]bool)
 
 	for indx := 0; indx < len(containers); indx++ {
-		if seen[containers[indx].CurrentWeightKg] == true {
-			continue
+		if options.SymmetryPruning {
+			if seen[containers[indx].CurrentWeightKg] == true {
+				continue
+			}
+
+			seen[containers[indx].CurrentWeightKg] = true
 		}
 
 		if containers[indx].CanFit(pkg) {
 			containers[indx].AddPackage(pkg)
 
-			dfs(pkgIndx+1, containers, packages, maxWeight, best)
+			dfs(pkgIndx+1, containers, packages, maxWeight, best, options)
 
 			containers[indx].RemoveLastPackage()
 		}
-		seen[containers[indx].CurrentWeightKg] = true
 	}
 
 	newContainer := Container{MaxWeightKg: maxWeight}
 	newContainer.AddPackage(pkg)
 	containers = append(containers, newContainer)
-	dfs(pkgIndx+1, containers, packages, maxWeight, best)
+	dfs(pkgIndx+1, containers, packages, maxWeight, best, options)
 	containers = containers[:len(containers)-1]
 }
 

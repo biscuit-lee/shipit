@@ -30,8 +30,13 @@ func main() {
 		{WeightKg: 2},
 		{WeightKg: 2},
 	}
-
-	containers, err := OptimalPacking(pkgs, 10)
+	opt := PackingOptions{
+		SymmetryPruning:  true,
+		SortDescending:   true,
+		BranchAndBound:   true,
+		GreedyUpperBound: true,
+	}
+	containers, err := OptimalPacking(pkgs, 10, opt)
 	if err != nil {
 		fmt.Println("Error:", err)
 		return
