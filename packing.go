@@ -119,11 +119,14 @@ func FirstFit(packages []Package, maxWeightKg float64) ([]Container, error) {
 
 func FirstFitDecreasing(packages []Package, maxWeightKg float64) ([]Container, error) {
 
-	sort.Slice(packages, func(i, j int) bool {
-		return packages[i].WeightKg > packages[j].WeightKg
+	clonePackages := make([]Package, len(packages))
+	copy(clonePackages, packages)
+
+	sort.Slice(clonePackages, func(i, j int) bool {
+		return clonePackages[i].WeightKg > clonePackages[j].WeightKg
 	})
 
-	return FirstFit(packages, maxWeightKg)
+	return FirstFit(clonePackages, maxWeightKg)
 }
 
 func OptimalPacking(packages []Package, maxWeightKg float64, options PackingOptions) ([]Container, error) {
