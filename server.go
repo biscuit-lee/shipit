@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 )
 
@@ -25,9 +26,19 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 func packageHandler(w http.ResponseWriter, r *http.Request) {
 	var req PackingRequest
 
-	httpErr := json.NewDecoder(r.Body).Decode(&req)
+	r.Body = http.MaxBytesReader(w, r.Body, 1048576)
+
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+
+	httpErr := decoder.Decode(&req)
 	if httpErr != nil {
 		http.Error(w, httpErr.Error(), http.StatusBadRequest)
+		return
+	}
+
+	if len(req.Packages) > 10000 {
+		http.Error(w, "Too many packages", http.StatusBadRequest)
 		return
 	}
 
@@ -76,7 +87,11 @@ func packageHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(response)
+	encodeErr := json.NewEncoder(w).Encode(response)
+
+	if encodeErr != nil {
+		log.Printf("Failed to encode response: %v", encodeErr)
+	}
 
 }
 
