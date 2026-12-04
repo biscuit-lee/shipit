@@ -13,7 +13,7 @@ type Carrier struct {
 }
 
 type Package struct {
-	WeightKg float64
+	WeightKg float64 `json:"weightKg"`
 }
 
 type Quote struct {
@@ -22,31 +22,13 @@ type Quote struct {
 }
 
 func main() {
-	pkgs := []Package{
-		{WeightKg: 6},
-		{WeightKg: 5},
-		{WeightKg: 3},
-		{WeightKg: 2},
-		{WeightKg: 2},
-		{WeightKg: 2},
-	}
-	opt := PackingOptions{
-		SymmetryPruning:  true,
-		SortDescending:   true,
-		BranchAndBound:   true,
-		GreedyUpperBound: true,
-	}
-	containers, err := OptimalPacking(pkgs, 10, opt)
+	fmt.Println("Server running on port 8080")
+
+	err := StartServer()
+
 	if err != nil {
-		fmt.Println("Error:", err)
-		return
+		fmt.Println(err)
 	}
-
-	fmt.Println("Optimal Containers:")
-	for i, c := range containers {
-		fmt.Printf("Container %d: %+v\n", i+1, c)
-	}
-
 }
 
 func CompareCarrier(pkg Package, carriers []Carrier) []Quote {
