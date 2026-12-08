@@ -1,11 +1,8 @@
 package main
 
 import (
-	"context"
 	"errors"
-	"fmt"
 	"log"
-	"time"
 )
 
 type Carrier struct {
@@ -25,26 +22,11 @@ type Quote struct {
 }
 
 func main() {
-	packages := []Package{
-		{WeightKg: 6},
-		{WeightKg: 4},
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-	defer cancel()
-
-	start := time.Now()
-
-	quotes, err := FetchAllQuotesConcurrent(packages, carriers, ctx)
-	if err != nil {
+	if err := StartServer(); err != nil {
 		log.Fatal(err)
 	}
-
-	elapsed := time.Since(start)
-
-	fmt.Printf("Quotes: %+v\n", quotes)
-	fmt.Printf("Execution time: %v\n", elapsed)
 }
+
 func CompareCarrier(pkg Package, carriers []Carrier) []Quote {
 	quotes := []Quote{}
 	for _, carrier := range carriers {

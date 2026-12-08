@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
+	"time"
 )
 
 type PackingRequest struct {
@@ -95,11 +97,46 @@ func packageHandler(w http.ResponseWriter, r *http.Request) {
 
 }
 
+func quoteHandler(w http.ResponseWriter, r *http.Request) {
+	var quoteReq QuoteRequest
+	var quoteRes []QuoteResponse
+
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	carrierEndpoints := []CarrierEndpoint{
+		{CarrierName: "DHL", URL: "http://localhost:8081/quote"},
+		{CarrierName: "POSTNORD", URL: "http://localhost:8082/quote"},
+		{CarrierName: "UPS", URL: "http://localhost:8083/quote"},
+	}
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	httpErr := decoder.Decode(&quoteReq)
+
+	if httpErr != nil {
+		http.Error(w, httpErr.Error(), http.StatusBadRequest)
+		return
+	}
+
+	quoteRes, err := FetchAllQuotesConcurrent(quoteReq.Packages, carrierEndpoints, ctx)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	encodeErr := json.NewEncoder(w).Encode(quoteRes)
+
+	if encodeErr != nil {
+		log.Printf("Failed to encode response: %v", encodeErr)
+	}
+}
 func StartServer() error {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /health", healthHandler)
 	mux.HandleFunc("POST /packing", packageHandler)
+	mux.HandleFunc("POST /quote", quoteHandler)
 
 	return http.ListenAndServe(":8080", mux)
 }

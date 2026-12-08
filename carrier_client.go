@@ -147,6 +147,7 @@ func FetchAllQuotesConcurrent(
 			quotes = append(quotes, result.QuoteResponse)
 
 		case <-ctx.Done():
+			log.Printf("Aggregation canceled: %v", ctx.Err())
 			return nil, ctx.Err()
 		}
 
