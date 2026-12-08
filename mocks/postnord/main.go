@@ -39,7 +39,7 @@ func quoteHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	time.Sleep(10 * time.Second)
+	time.Sleep(1 * time.Second)
 
 	res.CarrierName = "PostNord"
 	for _, pkg := range req.Packages {
