@@ -4,7 +4,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"time"
+
+	"shipit/mocks/internal/rates"
 )
+
+const delay = 700 * time.Millisecond
 
 type Package struct {
 	WeightKg float64 `json:"weightKg"`
@@ -39,7 +43,7 @@ func quoteHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	time.Sleep(700 * time.Millisecond)
+	time.Sleep(delay)
 
 	res.CarrierName = "UPS"
 	for _, pkg := range req.Packages {
@@ -60,6 +64,7 @@ func StartServer() error {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("POST /quote", quoteHandler)
+	mux.HandleFunc("POST /compare", rates.Compare("UPS", 8500, 300, delay))
 	mux.HandleFunc("GET /health", healthHandler)
 
 	return http.ListenAndServe(":8083", mux)

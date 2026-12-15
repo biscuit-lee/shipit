@@ -3,10 +3,14 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
 	"time"
+
+	"shipit/internal/admission"
+	"shipit/internal/httpjson"
 )
 
 type PackingRequest struct {
@@ -97,46 +101,74 @@ func packageHandler(w http.ResponseWriter, r *http.Request) {
 
 }
 
-func quoteHandler(w http.ResponseWriter, r *http.Request) {
-	var quoteReq QuoteRequest
-	var quoteRes []QuoteResponse
+func shipmentContext(r *http.Request) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(r.Context(), 5*time.Second)
+}
 
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-	defer cancel()
+func quoteHandler(carrierEndpoints []CarrierEndpoint) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var quoteReq QuoteRequest
 
-	carrierEndpoints := []CarrierEndpoint{
-		{CarrierName: "DHL", URL: "http://localhost:8081/quote"},
-		{CarrierName: "POSTNORD", URL: "http://localhost:8082/quote"},
-		{CarrierName: "UPS", URL: "http://localhost:8083/quote"},
-	}
-	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
-	httpErr := decoder.Decode(&quoteReq)
+		ctx, cancel := shipmentContext(r)
+		defer cancel()
 
-	if httpErr != nil {
-		http.Error(w, httpErr.Error(), http.StatusBadRequest)
-		return
-	}
+		err := httpjson.Decode(w, r, &quoteReq)
+		if err != nil {
+			status := http.StatusBadRequest
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				status = http.StatusRequestEntityTooLarge
+			}
+			http.Error(w, err.Error(), status)
+			return
+		}
+		if len(quoteReq.Packages) > 10000 {
+			http.Error(w, "Too many packages", http.StatusBadRequest)
+			return
+		}
 
-	quoteRes, err := FetchAllQuotesConcurrent(quoteReq.Packages, carrierEndpoints, ctx)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
+		quoteRes, err := FetchAllQuotesConcurrent(quoteReq.Packages, carrierEndpoints, ctx)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
 
-	w.Header().Set("Content-Type", "application/json")
-	encodeErr := json.NewEncoder(w).Encode(quoteRes)
+		w.Header().Set("Content-Type", "application/json")
+		encodeErr := json.NewEncoder(w).Encode(quoteRes)
 
-	if encodeErr != nil {
-		log.Printf("Failed to encode response: %v", encodeErr)
+		if encodeErr != nil {
+			log.Printf("Failed to encode response: %v", encodeErr)
+		}
 	}
 }
-func StartServer() error {
+
+func newMux(carriers []CarrierEndpoint, limit int) *http.ServeMux {
 	mux := http.NewServeMux()
+	registerFrontend(mux)
 
 	mux.HandleFunc("GET /health", healthHandler)
 	mux.HandleFunc("POST /packing", packageHandler)
-	mux.HandleFunc("POST /quote", quoteHandler)
+	pool := admission.New(limit)
+	mux.Handle("POST /quote", pool.Wrap(quoteHandler(carriers), rejectQuote))
+	optimize := pool.Wrap(optimizeHandler(carriers), func(w http.ResponseWriter) {
+		httpjson.Error(w, 503, "OVERLOADED", "Shipit is busy. Please try again later.")
+	})
+	mux.HandleFunc("POST /optimize", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		optimize.ServeHTTP(w, r)
+	})
 
-	return http.ListenAndServe(":8080", mux)
+	return mux
+}
+
+func StartServer() error {
+	carriers, err := configuredCarriers()
+	if err != nil {
+		return err
+	}
+	limit, err := quoteAdmissionLimit()
+	if err != nil {
+		return err
+	}
+	return http.ListenAndServe(":8080", newMux(carriers, limit))
 }

@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Shipit — Shipment optimizer</title>
+    <link
+      rel="preload"
+      href="/web/vendor/ibm-plex-sans.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/web/style.css" />
+    <script defer src="/web/vendor/gsap.min.js"></script>
+    <script type="module" src="/web/app.js"></script>
+  </head>
+  <body>
+    <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="cube" viewBox="0 0 24 24">
+        <path d="M12 2 22 7.3v9.4L12 22 2 16.7V7.3Zm0 20V12L2 7.3m10 4.7 10-4.7M7 4.7l10 5v3" />
+      </symbol>
+      <symbol id="bin" viewBox="0 0 24 24">
+        <path d="M3 6h18M9 6V3h6v3M5 6l1 14q0 1 1 1h10q1 0 1-1l1-14m-9 4v7m4-7v7" />
+      </symbol>
+      <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14" /></symbol>
+      <symbol id="expand" viewBox="0 0 24 24">
+        <path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5" />
+      </symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6" /></symbol>
+      <symbol id="repeat" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8" /></symbol>
+      <symbol id="play" viewBox="0 0 24 24">
+        <path
+          d="M7 4.8q0-1.6 1.5-.8L20 11q1.5 1 0 2L8.5 20Q7 21 7 19Z"
+          fill="currentColor"
+          stroke="none"
+        />
+      </symbol>
+      <symbol id="merge" viewBox="0 0 24 24">
+        <path d="M2 5h3c6 0 5 7 11 7h6M2 19h3c6 0 5-7 11-7m1-5 5 5-5 5" />
+      </symbol>
+    </svg>
+    <header>
+      <div class="shell mast">
+        <div class="brand">
+          <svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true">
+            <path fill="#ffcd24" d="M2 10 20 1l17 8.5-18 9Z" />
+            <path fill="#126588" d="M2 13l16 8v18L2 31V25l10 5v-3L2 22Z" />
+            <path fill="#102e46" d="M21 21l17-8.5v18L21 39Z" />
+            <path fill="#102e46" d="m8 7 4-2 17 8.5-4 2z" /></svg
+          >Shipit
+        </div>
+        <nav aria-label="Shipment tools">
+          <button id="help" aria-label="How it works">
+            <svg class="icon" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="9.5" />
+              <path d="M9.3 9a2.7 2.7 0 1 1 4.2 2.3Q12 12 12 14m0 3h.01" /></svg
+            >How it works
+          </button>
+          <button id="sample">
+            <svg class="icon"><use href="#play" /></svg>Try sample shipment
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="shell">
+      <div class="workspace">
+        <section class="editor" aria-labelledby="title">
+          <div class="intro">
+            <h1 id="title">Shipment optimizer</h1>
+            <p class="lead">Pack fewer parcels and compare simulated rates.</p>
+          </div>
+          <form id="shipment">
+            <div class="between">
+              <h2>Packages</h2>
+              <button type="button" id="reset">
+                <svg class="icon"><use href="#repeat" /></svg>Reset
+              </button>
+            </div>
+            <div id="rows"></div>
+            <button type="button" id="add">
+              <svg class="icon"><use href="#plus" /></svg>Add package
+            </button>
+            <div class="limit">
+              <label for="capacity">Max weight per parcel</label>
+              <div class="weight">
+                <input
+                  id="capacity"
+                  aria-label="Max weight per parcel in kilograms"
+                  type="number"
+                  step="0.001"
+                  min="0.001"
+                  max="30"
+                  value="10"
+                  inputmode="decimal"
+                  required
+                /><span>kg</span>
+              </div>
+            </div>
+            <label class="agreement"
+              ><input type="checkbox" id="compatible" required />
+              <span
+                >These packages have the same origin, destination and service, and can safely ship
+                together.</span
+              >
+            </label>
+            <button class="primary" id="optimize">
+              <svg class="icon"><use href="#merge" /></svg><span>Optimize shipment</span>
+            </button>
+            <p role="alert" id="error" hidden></p>
+          </form>
+        </section>
+        <section id="preview" aria-label="Shipment preview">
+          <div class="canvas-head between">
+            <h2><span class="dot"></span><span id="previewTitle">Live preview</span></h2>
+            <div class="view-actions">
+              <button hidden id="compareView">Show before</button
+              ><button id="fullscreen" class="square" aria-label="Expand preview">
+                <svg class="icon"><use href="#expand" /></svg>
+              </button>
+            </div>
+          </div>
+          <div id="scene">
+            <svg
+              id="stage"
+              viewBox="0 0 660 440"
+              role="img"
+              aria-label="Packages before consolidation"
+            ></svg>
+          </div>
+          <div class="canvas-foot between">
+            <div id="totals"></div>
+            <div class="zoom">
+              <button id="out" aria-label="Zoom out">
+                <svg class="icon"><use href="#minus" /></svg></button
+              ><button id="scale" title="Reset zoom">100%</button
+              ><button id="in" aria-label="Zoom in">
+                <svg class="icon"><use href="#plus" /></svg>
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+      <div class="notice">
+        <svg class="icon" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9.5" />
+          <path d="M12 11v5m0-9v.2" /></svg
+        ><span
+          >Simulated estimates in SEK. Fictional rates for demonstration only. No shipment will be
+          booked.</span
+        >
+      </div>
+      <div id="status" role="status" class="sr"></div>
+      <section id="results" role="region" tabindex="-1" hidden>
+        <div class="between">
+          <h2>Simulated quotes</h2>
+          <button id="edit">Edit shipment</button>
+        </div>
+        <p id="warning" hidden></p>
+        <div id="summary"></div>
+        <div id="details">
+          <section>
+            <h3 id="planTitle"></h3>
+            <div id="plan"></div>
+          </section>
+          <section>
+            <h3>Carrier comparison</h3>
+            <div id="prices"></div>
+          </section>
+        </div>
+      </section>
+    </main>
+    <dialog id="guide" aria-labelledby="guideHeading">
+      <form method="dialog">
+        <button class="square" aria-label="Close guide">
+          <svg class="icon"><use href="#close" /></svg>
+        </button>
+      </form>
+      <h2 id="guideHeading">How it works</h2>
+      <h3>Enter each package</h3>
+      <p>
+        Use one batch going to the same destination. Set the weight limit for each packed parcel, up
+        to 30 kg. The illustration shows relative weight. Check physical fit yourself.
+      </p>
+      <h3>Find a packing plan</h3>
+      <p>
+        For up to 10 packages, Shipit finds the fewest parcels possible. For larger batches, it
+        places the heaviest packages first to quickly suggest a plan.
+      </p>
+      <h3>Compare simulated quotes</h3>
+      <p>
+        See what you could save compared with the cheapest way to ship everything separately. Each
+        carrier uses a fictional parcel fee and weight charge. Nothing is booked.
+      </p>
+      <button class="primary" id="demo">Try sample shipment</button>
+    </dialog>
+    <dialog id="expanded" aria-label="Expanded shipment preview"></dialog>
+    <template id="row">
+      <div class="row">
+        <label
+          ><svg class="icon"><use href="#cube" /></svg><span></span
+        ></label>
+        <div class="weight">
+          <input
+            type="number"
+            inputmode="decimal"
+            required
+            min="0.001"
+            step="0.001"
+            max="30"
+            placeholder="0"
+          /><span>kg</span>
+        </div>
+        <button type="button" class="remove">
+          <svg class="icon"><use href="#bin" /></svg>
+        </button>
+      </div>
+    </template>
+  </body>
+</html>

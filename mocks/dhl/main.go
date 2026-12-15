@@ -4,7 +4,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"time"
+
+	"shipit/internal/admission"
+	"shipit/internal/httpjson"
+	"shipit/mocks/internal/rates"
 )
+
+const delay = 300 * time.Millisecond
 
 type Package struct {
 	WeightKg float64 `json:"weightKg"`
@@ -19,20 +25,7 @@ type QuoteResponse struct {
 	TotalPrice  float64 `json:"totalPrice"`
 }
 
-var slots = make(chan struct{}, 50)
-
 func quoteHandler(w http.ResponseWriter, r *http.Request) {
-
-	select {
-	case slots <- struct{}{}:
-		defer func() {
-			<-slots
-		}()
-	default:
-		http.Error(w, "Carrier overloaded", 503)
-		return
-	}
-
 	w.Header().Set("Content-Type", "application/json")
 
 	var req QuoteRequest
@@ -52,7 +45,7 @@ func quoteHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	time.Sleep(300 * time.Millisecond)
+	time.Sleep(delay)
 
 	res.CarrierName = "DHL"
 	res.TotalPrice = float64(len(req.Packages)) * 5.0
@@ -70,8 +63,11 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 func StartServer() error {
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("POST /quote", quoteHandler)
-	mux.HandleFunc("POST /getQuote", quoteHandler)
+	pool := admission.New(50)
+	quote := pool.Wrap(http.HandlerFunc(quoteHandler), func(w http.ResponseWriter) { http.Error(w, "Carrier overloaded", 503) })
+	mux.Handle("POST /quote", quote)
+	mux.Handle("POST /getQuote", quote)
+	mux.Handle("POST /compare", pool.Wrap(rates.Compare("DHL", 4000, 1200, delay), func(w http.ResponseWriter) { httpjson.Error(w, 503, "OVERLOADED", "Carrier overloaded.") }))
 	mux.HandleFunc("GET /health", healthHandler)
 
 	return http.ListenAndServe(":8081", mux)

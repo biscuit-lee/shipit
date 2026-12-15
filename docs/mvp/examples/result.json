@@ -1,0 +1,31 @@
+{
+  "simulated": true,
+  "currency": "SEK",
+  "partial": false,
+  "unavailableCarriers": [],
+  "packing": {
+    "algorithm": "optimal",
+    "optimal": true,
+    "originalPackageCount": 2,
+    "parcelCount": 1,
+    "totalWeightKg": 10,
+    "maxParcelWeightKg": 10,
+    "parcels": [
+      {"id": "P1", "packageIds": ["A", "B"], "weightKg": 10, "remainingCapacityKg": 0}
+    ]
+  },
+  "quotes": [
+    {"carrier": "UPS", "baselineOre": 20000, "consolidatedOre": 11500, "savingsOre": 8500},
+    {"carrier": "PostNord", "baselineOre": 18000, "consolidatedOre": 12500, "savingsOre": 5500},
+    {"carrier": "DHL", "baselineOre": 20000, "consolidatedOre": 16000, "savingsOre": 4000}
+  ],
+  "recommendation": {
+    "baselineCarrier": "PostNord",
+    "baselineOre": 18000,
+    "consolidatedCarrier": "UPS",
+    "consolidatedOre": 11500,
+    "savingsOre": 6500,
+    "savingsPercent": 36.11,
+    "parcelsEliminated": 1
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "packages": [
+    {"id": "A", "weightKg": 6},
+    {"id": "B", "weightKg": 4}
+  ],
+  "maxParcelWeightKg": 10,
+  "compatible": true
+}

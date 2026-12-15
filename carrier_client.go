@@ -7,12 +7,18 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
+	"strconv"
+	"strings"
 	"time"
+
+	"shipit/internal/httpjson"
 )
 
 type CarrierEndpoint struct {
 	URL         string
 	CarrierName string
+	slots       chan struct{}
 }
 
 type QuoteRequest struct {
@@ -24,15 +30,27 @@ type QuoteResponse struct {
 	TotalPrice float64 `json:"totalPrice"`
 }
 
-type QuoteResult struct {
-	QuoteResponse QuoteResponse
-	Error         error
-}
-
-var carriers = []CarrierEndpoint{
-	{URL: "http://localhost:8081/quote", CarrierName: "DHL"},
-	{URL: "http://localhost:8082/quote", CarrierName: "PostNord"},
-	{URL: "http://localhost:8083/quote", CarrierName: "UPS"},
+func configuredCarriers() ([]CarrierEndpoint, error) {
+	var carriers []CarrierEndpoint
+	for _, c := range []struct {
+		name, url string
+		limit     int
+	}{
+		{"DHL", "http://localhost:8081/quote", 50},
+		{"PostNord", "http://localhost:8082/quote", 200},
+		{"UPS", "http://localhost:8083/quote", 200},
+	} {
+		key := strings.ToUpper(c.name) + "_MAX_IN_FLIGHT"
+		if raw, ok := os.LookupEnv(key); ok {
+			limit, err := strconv.Atoi(raw)
+			if err != nil || limit <= 0 {
+				return nil, fmt.Errorf("%s must be a positive integer", key)
+			}
+			c.limit = limit
+		}
+		carriers = append(carriers, CarrierEndpoint{CarrierName: c.name, URL: c.url, slots: make(chan struct{}, c.limit)})
+	}
+	return carriers, nil
 }
 
 var carrierHTTPClient = &http.Client{
@@ -55,18 +73,18 @@ func CheckServerHealth() error {
 }
 
 func FetchPackingQuote(packages []Package, url string, ctx context.Context) (QuoteResponse, error) {
-	var quoteReq QuoteRequest
-	quoteReq.Packages = packages
+	return (CarrierEndpoint{URL: url}).fetchQuote(packages, ctx)
+}
 
-	data, err := json.Marshal(quoteReq)
+func postCarrier(ctx context.Context, url string, payload, response any) error {
+	data, err := json.Marshal(payload)
 	if err != nil {
-		return QuoteResponse{}, err
+		return err
 	}
-
 	req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(data))
 
 	if err != nil {
-		return QuoteResponse{}, err
+		return err
 	}
 
 	req.Header.Set("Content-Type", "application/json")
@@ -74,22 +92,47 @@ func FetchPackingQuote(packages []Package, url string, ctx context.Context) (Quo
 	res, err := carrierHTTPClient.Do(req)
 
 	if err != nil {
-		return QuoteResponse{}, err
+		return err
 	}
 	defer res.Body.Close()
 
 	if res.StatusCode != http.StatusOK {
-		return QuoteResponse{}, fmt.Errorf(
+		return fmt.Errorf(
 			"unexpected HTTP status: %d", res.StatusCode,
 		)
 	}
 
-	var quoteResp QuoteResponse
-	if err := json.NewDecoder(res.Body).Decode(&quoteResp); err != nil {
+	if quote, ok := response.(*QuoteResponse); ok {
+		// Legacy carriers may supply additional fields.
+		return json.NewDecoder(res.Body).Decode(quote)
+	}
+	return httpjson.DecodeOne(res.Body, response)
+}
+
+// Waiting uses the aggregation context. The HTTP client's two-second timeout
+// starts in Do, after admission. Endpoint copies share the same channel.
+func (carrier CarrierEndpoint) call(ctx context.Context, url string, body, response any) error {
+	if carrier.slots != nil {
+		select {
+		case carrier.slots <- struct{}{}:
+			defer func() { <-carrier.slots }()
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	// Both select cases can be ready when a slot opens during cancellation.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return postCarrier(ctx, url, body, response)
+}
+
+func (carrier CarrierEndpoint) fetchQuote(packages []Package, ctx context.Context) (QuoteResponse, error) {
+	var response QuoteResponse
+	if err := carrier.call(ctx, carrier.URL, QuoteRequest{Packages: packages}, &response); err != nil {
 		return QuoteResponse{}, err
 	}
-
-	return quoteResp, nil
+	return response, nil
 }
 
 func FetchAllQuotes(
@@ -100,7 +143,7 @@ func FetchAllQuotes(
 	quoteResponses := []QuoteResponse{}
 
 	for _, carrier := range carriers {
-		res, err := FetchPackingQuote(packages, carrier.URL, ctx)
+		res, err := carrier.fetchQuote(packages, ctx)
 
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", carrier.CarrierName, err)
@@ -118,44 +161,47 @@ func FetchAllQuotesConcurrent(
 	ctx context.Context,
 ) ([]QuoteResponse, error) {
 
-	results := make(chan QuoteResult, len(carriers))
+	quotes, _, err := collectCarriers(ctx, carriers, func(c CarrierEndpoint) (QuoteResponse, error) {
+		return c.fetchQuote(packages, ctx)
+	})
+	return quotes, err
+}
 
-	quotes := []QuoteResponse{}
-
-	for _, carrier := range carriers {
-
-		go func(carrier CarrierEndpoint) {
-			res, err := FetchPackingQuote(packages, carrier.URL, ctx)
-
-			if err != nil {
-				err = fmt.Errorf("%s: %w", carrier.CarrierName, err)
-			}
-
-			results <- QuoteResult{QuoteResponse: res, Error: err}
-
-		}(carrier)
+// Each worker can deliver its result even if the caller has already canceled.
+func collectCarriers[T any](ctx context.Context, carriers []CarrierEndpoint, fetch func(CarrierEndpoint) (T, error)) ([]T, []string, error) {
+	type result struct {
+		name  string
+		value T
+		err   error
 	}
-
-	for range len(carriers) {
-
+	results := make(chan result, len(carriers))
+	for _, c := range carriers {
+		go func() {
+			value, err := fetch(c)
+			results <- result{c.CarrierName, value, err}
+		}()
+	}
+	var quotes []T
+	missing := []string{}
+	for range carriers {
 		select {
-		case result := <-results:
-			if result.Error != nil {
-				log.Printf("Carrier failed: %v", result.Error)
+		case res := <-results:
+			if res.err != nil {
+				log.Printf("Carrier failed: %s: %v", res.name, res.err)
+				missing = append(missing, res.name)
 				continue
 			}
-			quotes = append(quotes, result.QuoteResponse)
-
+			quotes = append(quotes, res.value)
 		case <-ctx.Done():
 			log.Printf("Aggregation canceled: %v", ctx.Err())
-			return nil, ctx.Err()
+			return nil, nil, ctx.Err()
 		}
-
 	}
-
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
 	if len(quotes) == 0 {
-		return nil, fmt.Errorf("No carriers available")
+		return nil, missing, fmt.Errorf("No carriers available")
 	}
-
-	return quotes, nil
+	return quotes, missing, nil
 }
