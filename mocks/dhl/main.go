@@ -19,7 +19,20 @@ type QuoteResponse struct {
 	TotalPrice  float64 `json:"totalPrice"`
 }
 
+var slots = make(chan struct{}, 50)
+
 func quoteHandler(w http.ResponseWriter, r *http.Request) {
+
+	select {
+	case slots <- struct{}{}:
+		defer func() {
+			<-slots
+		}()
+	default:
+		http.Error(w, "Carrier overloaded", 503)
+		return
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 
 	var req QuoteRequest
