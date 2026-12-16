@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
 	"net/http"
 	"os"
 	"strconv"
@@ -88,6 +87,9 @@ func postCarrier(ctx context.Context, url string, payload, response any) error {
 	}
 
 	req.Header.Set("Content-Type", "application/json")
+	if obs := observe(ctx); obs != nil {
+		req.Header.Set("X-Request-ID", obs.id)
+	}
 
 	res, err := carrierHTTPClient.Do(req)
 
@@ -112,17 +114,27 @@ func postCarrier(ctx context.Context, url string, payload, response any) error {
 // Waiting uses the aggregation context. The HTTP client's two-second timeout
 // starts in Do, after admission. Endpoint copies share the same channel.
 func (carrier CarrierEndpoint) call(ctx context.Context, url string, body, response any) error {
+	obs := observe(ctx)
+	started := time.Now()
 	if carrier.slots != nil {
 		select {
 		case carrier.slots <- struct{}{}:
 			defer func() { <-carrier.slots }()
 		case <-ctx.Done():
-			return ctx.Err()
+			// Record the interrupted wait before returning the context error below.
 		}
+	}
+	if obs != nil {
+		obs.metrics.wait.WithLabelValues(carrier.CarrierName).Observe(time.Since(started).Seconds())
 	}
 	// Both select cases can be ready when a slot opens during cancellation.
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if obs != nil {
+		active := obs.metrics.outbound.WithLabelValues(carrier.CarrierName)
+		active.Inc()
+		defer active.Dec()
 	}
 	return postCarrier(ctx, url, body, response)
 }
@@ -161,14 +173,14 @@ func FetchAllQuotesConcurrent(
 	ctx context.Context,
 ) ([]QuoteResponse, error) {
 
-	quotes, _, err := collectCarriers(ctx, carriers, func(c CarrierEndpoint) (QuoteResponse, error) {
+	quotes, _, err := collectCarriers(ctx, carriers, "quote", func(c CarrierEndpoint) (QuoteResponse, error) {
 		return c.fetchQuote(packages, ctx)
 	})
 	return quotes, err
 }
 
 // Each worker can deliver its result even if the caller has already canceled.
-func collectCarriers[T any](ctx context.Context, carriers []CarrierEndpoint, fetch func(CarrierEndpoint) (T, error)) ([]T, []string, error) {
+func collectCarriers[T any](ctx context.Context, carriers []CarrierEndpoint, operation string, fetch func(CarrierEndpoint) (T, error)) ([]T, []string, error) {
 	type result struct {
 		name  string
 		value T
@@ -177,7 +189,11 @@ func collectCarriers[T any](ctx context.Context, carriers []CarrierEndpoint, fet
 	results := make(chan result, len(carriers))
 	for _, c := range carriers {
 		go func() {
+			start := time.Now()
 			value, err := fetch(c)
+			if obs := observe(ctx); obs != nil {
+				obs.carrierResult(ctx, c.CarrierName, operation, time.Since(start), err)
+			}
 			results <- result{c.CarrierName, value, err}
 		}()
 	}
@@ -187,13 +203,11 @@ func collectCarriers[T any](ctx context.Context, carriers []CarrierEndpoint, fet
 		select {
 		case res := <-results:
 			if res.err != nil {
-				log.Printf("Carrier failed: %s: %v", res.name, res.err)
 				missing = append(missing, res.name)
 				continue
 			}
 			quotes = append(quotes, res.value)
 		case <-ctx.Done():
-			log.Printf("Aggregation canceled: %v", ctx.Err())
 			return nil, nil, ctx.Err()
 		}
 	}
@@ -202,6 +216,9 @@ func collectCarriers[T any](ctx context.Context, carriers []CarrierEndpoint, fet
 	}
 	if len(quotes) == 0 {
 		return nil, missing, fmt.Errorf("No carriers available")
+	}
+	if len(missing) > 0 {
+		markOutcome(ctx, "partial")
 	}
 	return quotes, missing, nil
 }

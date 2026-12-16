@@ -65,7 +65,7 @@ func optimize(ctx context.Context, s shipment, carriers []CarrierEndpoint) (opti
 	if err := ctx.Err(); err != nil {
 		return optimization{}, err
 	}
-	quotes, missing, err := collectCarriers(ctx, carriers, func(c CarrierEndpoint) (carrierEstimate, error) {
+	quotes, missing, err := collectCarriers(ctx, carriers, "compare", func(c CarrierEndpoint) (carrierEstimate, error) {
 		return c.compare(ctx, req)
 	})
 	if err != nil {
@@ -131,7 +131,14 @@ func optimizeHandler(carriers []CarrierEndpoint) http.HandlerFunc {
 			httpjson.Error(w, 502, "NO_COMPARISONS", "No simulated carrier comparisons are available.")
 			return
 		}
+		if o := observe(ctx); o != nil {
+			o.packages = result.Packing.OriginalCount
+			o.parcels = result.Packing.ParcelCount
+			o.available = len(result.Quotes)
+		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(result)
+		if err := json.NewEncoder(w).Encode(result); err != nil {
+			markOutcome(ctx, "write_error")
+		}
 	}
 }

@@ -2,7 +2,8 @@ package main
 
 import (
 	"errors"
-	"log"
+	"log/slog"
+	"os"
 )
 
 type Carrier struct {
@@ -22,8 +23,11 @@ type Quote struct {
 }
 
 func main() {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	slog.Info("starting Shipit", "simulated", true)
 	if err := StartServer(); err != nil {
-		log.Fatal(err)
+		slog.Error("server stopped", "error", err)
+		os.Exit(1)
 	}
 }
 
