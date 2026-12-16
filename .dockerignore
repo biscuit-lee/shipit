@@ -1,0 +1,12 @@
+**
+!go.mod
+!go.sum
+!*.go
+!internal/**/*.go
+!mocks/**/*.go
+!web/index.html
+!web/*.css
+!web/*.js
+!web/vendor/*
+!docs/mvp/examples/shipment.json
+**/*_test.go

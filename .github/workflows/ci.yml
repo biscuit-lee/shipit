@@ -1,0 +1,32 @@
+name: Shipit CI
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      COMPOSE_PROJECT_NAME: shipit-ci-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go test -race ./...
+      - run: docker compose --profile monitoring config --quiet
+      - run: docker compose up --build --wait --wait-timeout 90
+      - run: python3 scripts/smoke.py
+      - name: Show demo logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail 100
+      - name: Remove demo containers and network
+        if: always()
+        run: docker compose down --remove-orphans
