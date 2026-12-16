@@ -33,13 +33,17 @@ type QuoteResponse struct {
 func configuredCarriers() ([]CarrierEndpoint, error) {
 	var carriers []CarrierEndpoint
 	for _, c := range []struct {
-		name, url string
-		limit     int
+		name, origin string
+		limit        int
 	}{
-		{"DHL", "http://localhost:8081/quote", 50},
-		{"PostNord", "http://localhost:8082/quote", 200},
-		{"UPS", "http://localhost:8083/quote", 200},
+		{"DHL", "http://localhost:8081", 50},
+		{"PostNord", "http://localhost:8082", 200},
+		{"UPS", "http://localhost:8083", 200},
 	} {
+		endpointURL, err := carrierQuoteURL(c.name, c.origin)
+		if err != nil {
+			return nil, err
+		}
 		key := strings.ToUpper(c.name) + "_MAX_IN_FLIGHT"
 		if raw, ok := os.LookupEnv(key); ok {
 			limit, err := strconv.Atoi(raw)
@@ -48,7 +52,7 @@ func configuredCarriers() ([]CarrierEndpoint, error) {
 			}
 			c.limit = limit
 		}
-		carriers = append(carriers, CarrierEndpoint{CarrierName: c.name, URL: c.url, slots: make(chan struct{}, c.limit)})
+		carriers = append(carriers, CarrierEndpoint{CarrierName: c.name, URL: endpointURL, slots: make(chan struct{}, c.limit)})
 	}
 	return carriers, nil
 }

@@ -1,0 +1,52 @@
+x-health: &health
+  interval: 3s
+  timeout: 2s
+  retries: 10
+
+services:
+  dhl:
+    build: {context: ., target: dhl}
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/health"]
+  postnord:
+    build: {context: ., target: postnord}
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8082/health"]
+  ups:
+    build: {context: ., target: ups}
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8083/health"]
+  shipit:
+    build: {context: ., target: shipit}
+    depends_on:
+      dhl: {condition: service_healthy}
+      postnord: {condition: service_healthy}
+      ups: {condition: service_healthy}
+    ports:
+      - "127.0.0.1:${SHIPIT_PORT:-8080}:8080"
+    environment:
+      DHL_BASE_URL: http://dhl:8081
+      POSTNORD_BASE_URL: http://postnord:8082
+      UPS_BASE_URL: http://ups:8083
+      QUOTE_MAX_IN_FLIGHT: "${QUOTE_MAX_IN_FLIGHT-200}"
+      DHL_MAX_IN_FLIGHT: "${DHL_MAX_IN_FLIGHT-50}"
+      POSTNORD_MAX_IN_FLIGHT: "${POSTNORD_MAX_IN_FLIGHT-200}"
+      UPS_MAX_IN_FLIGHT: "${UPS_MAX_IN_FLIGHT-200}"
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v3.5.0
+    depends_on:
+      shipit: {condition: service_healthy}
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/-/ready"]
