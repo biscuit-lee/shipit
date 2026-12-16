@@ -71,7 +71,11 @@ paths:
                 ups: {externalValue: ./examples/ups.json}
         '400': {$ref: '#/components/responses/Invalid'}
         '413': {$ref: '#/components/responses/TooLarge'}
-        '503': {$ref: '#/components/responses/Overloaded'}
+        '503':
+          description: OVERLOADED. All DHL mock admission slots are occupied. The message is "Carrier overloaded."
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
 components:
   responses:
     Invalid:
@@ -85,7 +89,7 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
     Overloaded:
-      description: OVERLOADED. All admission slots are occupied.
+      description: OVERLOADED. All shared Shipit request admission slots are occupied.
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}

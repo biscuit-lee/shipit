@@ -57,6 +57,12 @@ curl -fsS -H 'Content-Type: application/json' --data-binary @docs/mvp/examples/s
 
 The response marks estimates with `"simulated": true`. Prices use integer öre, with 100 öre per SEK. When a carrier fails, Shipit compares the remaining complete price pairs and lists the missing carriers.
 
+## Architecture
+
+The Go service serves the embedded browser UI. The UI posts one batch to `/optimize`, which validates its weights, packs it, and sends the separate and packed parcel weights to each mock's `/compare` endpoint. The mocks calculate prices. Shipit ranks the valid price pairs and returns the packing plan and comparison.
+
+The legacy `/quote` endpoint shares the request admission pool and the per-carrier call limits with `/optimize`. Packing-only requests at `/packing`, health checks, static assets, and metrics bypass the request admission pool.
+
 ## Configuration
 
 Shipit reads trusted carrier origins at startup. Supply an HTTP or HTTPS origin without a route, credentials, query or fragment. Shipit adds `/quote` and `/compare`. Compose sets the origins to service names on its private network.
@@ -74,11 +80,12 @@ Set carrier limits to positive integers. The shared `QUOTE_MAX_IN_FLIGHT` limit 
 Go tests use temporary HTTP servers. The race detector requires a supported platform with cgo and a C compiler.
 
 ```sh
+go mod tidy -diff
 go vet ./...
 go test ./...
 go test -race ./...
 ```
 
-[GitHub Actions](.github/workflows/ci.yml) runs these checks on pushes and pull requests, validates Compose, builds the demo and checks the sample end to end. It cleans up the CI stack after each run.
+[GitHub Actions](.github/workflows/ci.yml) runs these checks on pushes and pull requests, checks formatting of tracked Go files, validates Compose, builds the demo, and runs the HTTP smoke test. It cleans up the CI stack after each run.
 
 See the [product rules](docs/mvp/README.md), [API contract](docs/mvp/openapi.yaml), [carrier load tests](loadtests/README.md) and [admission benchmark](loadtests/admission.md).

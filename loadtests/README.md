@@ -1,5 +1,7 @@
 # Quote concurrency
 
+This experiment sends requests to the legacy `POST /quote` endpoint.
+
 Shipit reads positive integer limits at startup. Invalid values stop startup.
 
 | Environment variable | Default concurrent requests |
@@ -34,5 +36,6 @@ k6 run --quiet --no-usage-report --vus 500 --duration 10s loadtests/quotes.js
 Compare the **all 3 quotes returned** check separately from **status is 200**.
 A partial result can pass the status check. Multiply the request rate by
 the fraction of complete responses to estimate complete responses per second.
-Count DHL 503s in Shipit's log. With fixed VUs, each user waits for a response
-before sending another request, so higher latency can reduce the request rate.
+Current carrier failure logs omit upstream HTTP status codes. With fixed VUs,
+each user waits for a response before sending another request, so higher
+latency can reduce the request rate.

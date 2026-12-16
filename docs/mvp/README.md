@@ -1,6 +1,6 @@
 # Shipit MVP · simulated shipment comparison
 
-**Contract v1.0.0 · ready for parallel implementation.** [OpenAPI](openapi.yaml) defines the new JSON interfaces. The rules below define cross-field behavior and acceptance criteria. These are product requirements for implementation. Existing routes retain their contracts.
+**Contract v1.0.0.** [OpenAPI](openapi.yaml) defines the JSON interfaces for `/optimize` and the mocks' `/compare`. The rules below define product requirements, including cross-field behavior and acceptance criteria. Existing routes retain their contracts.
 
 ## Visitor experience
 
@@ -43,16 +43,13 @@ For the sample, PostNord wins the baseline at 180 SEK and UPS wins consolidated 
 - **Mocks.** On ports 8081–8083 add `POST /compare` alongside legacy quotes. Send both scenarios once per carrier, with grams only. Reject invalid lists, unequal total weights or increased parcel count. Apply the mock's existing delay once per call (300/1000/700 ms respectively). Share DHL's 50-slot mock gate across routes. Keep all legacy tariffs untouched. The mock owns pricing, Shipit owns ranking. No local fallback to CalculatePrice.
 - **Reliability.** Keep client limits of 50/200/200 and their environment variables. Queue time uses the five-second overall deadline. The two-second client timeout begins at HTTP Do. Cancel queued and active calls on disconnect. Release acquired slots on every exit. The aggregation context does not impose a socket read deadline. Never log shipment bodies.
 - **Failure policy.** Ignore a failed carrier as a pair on non-200, timeout, malformed JSON, wrong identity, missing simulation flag, wrong currency, invalid totals, increased price or changed total with unchanged count. Return 200 with sorted missing names and `partial: true` if any valid pairs remain, otherwise 502. An expired overall deadline takes precedence and yields 504. On client disconnect stop work. Admission failure returns 503 immediately. See OpenAPI for the error envelope and codes.
+- **Frontend boundary.** Serve the browser assets and the sample fixture from Go. Limit public file serving to those assets and the sample.
 
-## Independent work assignments
+## Verification status
 
-| Owner | Deliverable | Independent starting point |
-|---|---|---|
-| Backend | Packing adapter, comparison mocks, shared admission and carrier execution, optimization service and route, serve the browser assets and sample | [Request](examples/shipment.json), [mock payload](examples/comparison.json), [UPS reply](examples/ups.json) |
-| Frontend | Static assets in `web/`, relative requests to `/optimize` and `/sample.json` (served from the request fixture). Render returned values without recalculating prices | Stub browser requests with [complete](examples/result.json), [partial](examples/partial.json) and [busy](examples/overloaded.json) fixtures |
-| Testing | Black-box contract tests, browser journey, mixed-route overload tests and a separate optimization load script. Backend owns unit tests of internal helpers | OpenAPI and fixtures are the oracle. Use temporary carrier servers and controlled channels. Keep historical artifacts unchanged |
+The [Go tests](../../optimize_test.go) cover complete and partial sample responses, packing, and shared admission in both directions. [CI](../../.github/workflows/ci.yml) runs those tests and the [HTTP smoke test](../../scripts/smoke.py). Browser acceptance scenarios and separate `/optimize` load measurements remain open. The [existing k6 scripts](../../loadtests/README.md) exercise legacy `/quote`.
 
-Backend owns Go route registration. Frontend owns `web/index.html` plus its local assets. Serve only those assets and the sample explicitly. Do not expose the repository root. Frontend and testing can use fixture interception until integration. Changes to required fields, rates or example totals must update the contract and fixtures together.
+Update the contract and fixtures together when required fields, rates, or example totals change.
 
 ### Acceptance gates
 
