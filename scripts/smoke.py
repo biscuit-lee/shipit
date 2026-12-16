@@ -31,10 +31,20 @@ def main():
         BASE + "/optimize", data=sample, headers={"Content-Type": "application/json"}
     )
     with urlopen(request, timeout=10) as response:
+        if not response.headers.get("X-Request-ID"):
+            raise SystemExit("Missing request ID on optimization response")
         result = json.load(response)
     expected = json.loads((EXAMPLES / "result.json").read_bytes())
     if result != expected or result.get("simulated") is not True:
         raise SystemExit(f"Unexpected comparison for sample shipment: {result}")
+    expected_metric = (
+        b'shipit_http_requests_total{outcome="complete",route="/optimize",status="200"} '
+    )
+    if not any(
+        line.startswith(expected_metric) and float(line.split()[-1]) >= 1
+        for line in get("/metrics").splitlines()
+    ):
+        raise SystemExit("Metrics did not record the successful optimization")
     print("Shipit demo passed. Three simulated quotes, one parcel, 65 SEK saved.")
 
 
