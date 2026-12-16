@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -96,7 +96,7 @@ func packageHandler(w http.ResponseWriter, r *http.Request) {
 	encodeErr := json.NewEncoder(w).Encode(response)
 
 	if encodeErr != nil {
-		log.Printf("Failed to encode response: %v", encodeErr)
+		markOutcome(r.Context(), "write_error")
 	}
 
 }
@@ -128,6 +128,9 @@ func quoteHandler(carrierEndpoints []CarrierEndpoint) http.HandlerFunc {
 		}
 
 		quoteRes, err := FetchAllQuotesConcurrent(quoteReq.Packages, carrierEndpoints, ctx)
+		if errors.Is(err, context.DeadlineExceeded) {
+			markOutcome(ctx, "deadline")
+		}
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -137,25 +140,32 @@ func quoteHandler(carrierEndpoints []CarrierEndpoint) http.HandlerFunc {
 		encodeErr := json.NewEncoder(w).Encode(quoteRes)
 
 		if encodeErr != nil {
-			log.Printf("Failed to encode response: %v", encodeErr)
+			markOutcome(r.Context(), "write_error")
 		}
 	}
 }
 
 func newMux(carriers []CarrierEndpoint, limit int) *http.ServeMux {
+	return instrumentedMux(carriers, limit, slog.Default())
+}
+
+func instrumentedMux(carriers []CarrierEndpoint, limit int, logger *slog.Logger) *http.ServeMux {
 	mux := http.NewServeMux()
+	metrics := registerTelemetry(mux, logger)
 	registerFrontend(mux)
 
 	mux.HandleFunc("GET /health", healthHandler)
-	mux.HandleFunc("POST /packing", packageHandler)
+	mux.HandleFunc("POST /packing", metrics.track("/packing", metrics.admitted("/packing", http.HandlerFunc(packageHandler))))
 	pool := admission.New(limit)
-	mux.Handle("POST /quote", pool.Wrap(quoteHandler(carriers), rejectQuote))
-	optimize := pool.Wrap(optimizeHandler(carriers), func(w http.ResponseWriter) {
+	quote := pool.Wrap(metrics.admitted("/quote", quoteHandler(carriers)), rejectQuote)
+	mux.Handle("POST /quote", metrics.track("/quote", quote))
+	optimize := pool.Wrap(metrics.admitted("/optimize", optimizeHandler(carriers)), func(w http.ResponseWriter) {
 		httpjson.Error(w, 503, "OVERLOADED", "Shipit is busy. Please try again later.")
 	})
+	trackedOptimize := metrics.track("/optimize", optimize)
 	mux.HandleFunc("POST /optimize", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		optimize.ServeHTTP(w, r)
+		trackedOptimize.ServeHTTP(w, r)
 	})
 
 	return mux
