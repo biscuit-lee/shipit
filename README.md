@@ -2,9 +2,9 @@
 
 Shipit is a Go web app that helps you decide whether to send packages separately or together. Enter the package weights and the weight limit per parcel. Shipit shows you how to pack them, which carrier costs the least and how much you could save.
 
-[![Watch the Shipit demo showing a simulated saving of 65 SEK](docs/media/shipit-demo.jpg)](docs/media/shipit-demo.mp4)
+![Shipit demo showing two packages combined into one parcel for a simulated saving of 65 SEK](docs/media/shipit-demo.gif)
 
-[Watch the 20-second demo (MP4, 2.4 MB)](docs/media/shipit-demo.mp4)
+[Download the 20-second demo with sound (MP4, 2.4 MB)](https://raw.githubusercontent.com/biscuit-lee/shipit/master/docs/media/shipit-demo.mp4)
 
 ## Example
 
